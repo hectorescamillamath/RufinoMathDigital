@@ -1,0 +1,506 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>RufinoMathDigital</title>
+
+<style>
+
+body{
+font-family:"Times New Roman", Times, serif;
+background:#0b1d3a;
+margin:0;
+text-align:center;
+color:black;
+}
+
+header{
+color:white;
+padding:25px;
+border-bottom:4px solid #7a1c1c;
+}
+
+h1{
+margin:0;
+font-size:42px;
+}
+
+.container{
+display:flex;
+justify-content:center;
+padding:40px;
+}
+
+.card{
+
+background:white;
+padding:40px 60px;
+border-radius:10px;
+box-shadow:0 10px 30px rgba(0,0,0,0.4);
+max-width:720px;
+width:100%;
+position:relative;
+
+}
+
+.timerBorder{
+
+border:6px solid red;
+
+}
+
+button{
+
+background:#7a1c1c;
+color:white;
+border:none;
+padding:12px 28px;
+font-size:20px;
+cursor:pointer;
+border-radius:6px;
+
+}
+
+select{
+
+font-size:18px;
+padding:6px;
+
+}
+
+.stats{
+
+font-size:20px;
+margin-bottom:15px;
+
+}
+
+#question{
+
+font-size:56px;
+margin:30px;
+
+}
+
+.answerBox{
+
+display:flex;
+justify-content:center;
+position:relative;
+
+}
+
+input{
+
+font-size:38px;
+padding:10px;
+width:220px;
+text-align:center;
+border-radius:8px;
+border:2px solid #ccc;
+
+}
+
+.progress{
+
+height:18px;
+background:#ddd;
+border-radius:10px;
+overflow:hidden;
+margin:10px 0;
+
+}
+
+.progressBar{
+
+height:100%;
+background:#7a1c1c;
+width:0%;
+
+}
+
+.feedback{
+
+position:absolute;
+top:-45px;
+font-size:40px;
+font-weight:bold;
+opacity:0;
+
+}
+
+.correct{
+
+color:green;
+animation:pop 0.8s ease;
+
+}
+
+.wrong{
+
+color:red;
+animation:fade 1s ease;
+
+}
+
+@keyframes pop{
+
+0%{opacity:0; transform:scale(0.3);}
+50%{opacity:1; transform:scale(1.4);}
+100%{opacity:0;}
+
+}
+
+@keyframes fade{
+
+0%{opacity:0;}
+50%{opacity:1;}
+100%{opacity:0;}
+
+}
+
+.hidden{
+
+display:none;
+
+}
+
+footer{
+
+margin-top:30px;
+color:white;
+padding:20px;
+border-top:4px solid #7a1c1c;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h1>RufinoMathDigital</h1>
+
+</header>
+
+<div class="container">
+
+<div class="card" id="menu">
+
+<h2>Configuración</h2>
+
+<p>
+
+Operaciones:
+
+<select id="mode">
+
+<option value="add">Suma</option>
+<option value="sub">Resta</option>
+<option value="mul">Multiplicación</option>
+<option value="div">División</option>
+<option value="all">Todas</option>
+
+</select>
+
+</p>
+
+<p>
+
+Duración:
+
+<select id="duration">
+
+<option value="30">30 segundos</option>
+<option value="60">60 segundos</option>
+<option value="120" selected>120 segundos</option>
+<option value="180">180 segundos</option>
+
+</select>
+
+</p>
+
+<button onclick="startGame()">Iniciar</button>
+
+</div>
+
+<div class="card hidden" id="game">
+
+<div class="stats">
+
+Tiempo: <span id="time">0</span> s |
+Correctas: <span id="correct">0</span> |
+Nivel: <span id="level">1</span>
+
+</div>
+
+<div class="progress">
+
+<div class="progressBar" id="levelBar"></div>
+
+</div>
+
+<div id="question"></div>
+
+<div class="answerBox">
+
+<div id="feedback" class="feedback"></div>
+
+<input id="answer" type="number">
+
+</div>
+
+</div>
+
+<div class="card hidden" id="gameover">
+
+<h2>Sesión finalizada</h2>
+
+<p>Respuestas correctas: <span id="finalScore"></span></p>
+
+<p>Nivel alcanzado: <span id="finalLevel"></span></p>
+
+<button onclick="restart()">Reiniciar</button>
+
+</div>
+
+</div>
+
+<footer>
+
+Aplicativo elaborado por Héctor Escamilla, docente de Matemáticas del Colegio Rufino José Cuervo
+
+</footer>
+
+<script>
+
+let correct=0
+let answer=0
+let startTime
+let totalTime
+let interval
+let mode
+
+function level(){
+
+return Math.floor(correct/15)+1
+
+}
+
+function progress(){
+
+return (correct%15)/15*100
+
+}
+
+function random(min,max){
+
+return Math.floor(Math.random()*(max-min+1))+min
+
+}
+
+function startGame(){
+
+mode=document.getElementById("mode").value
+totalTime=parseInt(document.getElementById("duration").value)
+
+document.getElementById("menu").classList.add("hidden")
+document.getElementById("game").classList.remove("hidden")
+
+correct=0
+
+startTime=Date.now()
+
+interval=setInterval(updateTimer,200)
+
+newQuestion()
+
+}
+
+function updateTimer(){
+
+let elapsed=(Date.now()-startTime)/1000
+let remaining=Math.max(0,Math.floor(totalTime-elapsed))
+
+document.getElementById("time").innerText=remaining
+
+let percent=remaining/totalTime
+
+document.getElementById("game").style.borderColor=
+"rgba(255,0,0,"+(1-percent)+")"
+
+if(remaining<=0){
+
+endGame()
+
+}
+
+}
+
+function pickMode(){
+
+if(mode==="all"){
+
+let modes=["add","sub","mul","div"]
+
+return modes[random(0,3)]
+
+}
+
+return mode
+
+}
+
+function newQuestion(){
+
+let lvl=level()
+
+document.getElementById("level").innerText=lvl
+
+document.getElementById("levelBar").style.width=progress()+"%"
+
+let m=pickMode()
+
+let base=6+lvl*3
+
+let a,b,result,exp
+
+if(m==="add"){
+
+a=random(1,base)
+b=random(1,base)
+
+result=a+b
+exp=a+" + "+b
+
+}
+
+if(m==="sub"){
+
+a=random(2,base)
+b=random(1,a)
+
+result=a-b
+exp=a+" − "+b
+
+}
+
+if(m==="mul"){
+
+a=random(2,base)
+b=random(2,base)
+
+result=a*b
+exp=a+" × "+b
+
+}
+
+if(m==="div"){
+
+b=random(2,base)
+result=random(2,base)
+
+a=b*result
+
+exp=a+" ÷ "+b
+
+}
+
+answer=result
+
+document.getElementById("question").innerText=exp+" = ?"
+
+document.getElementById("answer").value=""
+document.getElementById("answer").focus()
+
+}
+
+function showFeedback(msg,type){
+
+let fb=document.getElementById("feedback")
+
+fb.innerText=msg
+
+fb.className="feedback "+type
+
+setTimeout(()=>{
+
+fb.className="feedback"
+fb.innerText=""
+
+},800)
+
+}
+
+function checkAnswer(){
+
+let user=parseFloat(document.getElementById("answer").value)
+
+if(isNaN(user)) return
+
+if(user===answer){
+
+correct++
+
+totalTime+=2
+
+document.getElementById("correct").innerText=correct
+
+showFeedback("✓","correct")
+
+}else{
+
+totalTime-=1
+
+showFeedback(answer,"wrong")
+
+}
+
+newQuestion()
+
+}
+
+document.getElementById("answer").addEventListener("keydown",function(e){
+
+if(e.key==="Enter"){
+
+checkAnswer()
+
+}
+
+})
+
+function endGame(){
+
+clearInterval(interval)
+
+document.getElementById("game").classList.add("hidden")
+
+document.getElementById("gameover").classList.remove("hidden")
+
+document.getElementById("finalScore").innerText=correct
+
+document.getElementById("finalLevel").innerText=level()
+
+}
+
+function restart(){
+
+location.reload()
+
+}
+
+</script>
+
+</body>
+
+</html>
+```
