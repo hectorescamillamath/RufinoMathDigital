@@ -1,404 +1,164 @@
-// Estado del juego
-const gameState = {
-    timeLeft: 60,
-    totalTime: 60,
-    correct: 0,
-    incorrect: 0,
-    level: 1,
-    totalOperations: 0,
-    currentOperation: null,
-    gameRunning: false,
-    timeInterval: null,
-    modality: 'all',
-    operations: ['+', '-', '×', '÷'],
-    isProcessing: false
-};
+/* RufinoMathDigital — versión unificada de RufinoMathDigital, mathdigital2, MathDigital3 y md3 */
+const $ = id => document.getElementById(id);
+const azar = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 
-// Configuración de dificultad por nivel
-const difficultyConfig = {
-    1: { operands: 2, maxNumber: 10 },
-    2: { operands: 2, maxNumber: 20 },
-    3: { operands: 3, maxNumber: 20 },
-    4: { operands: 3, maxNumber: 50 },
-    5: { operands: 4, maxNumber: 50 },
-};
+const ACIERTOS_POR_NIVEL = 10;
+const BONO = 2, CASTIGO = 1;            // segundos
+const MAXIMOS = [10, 20, 35, 50, 75, 100]; // número máximo por nivel en sumas y restas
 
-// Elementos del DOM
-const elements = {
-    startScreen: document.getElementById('startScreen'),
-    countdownScreen: document.getElementById('countdownScreen'),
-    gameScreen: document.getElementById('gameScreen'),
-    resultsScreen: document.getElementById('resultsScreen'),
-    
-    startBtn: document.getElementById('startBtn'),
-    restartBtn: document.getElementById('restartBtn'),
-    
-    answerInput: document.getElementById('answerInput'),
-    operationDisplay: document.getElementById('operationDisplay'),
-    operationCard: document.querySelector('.operation-card'),
-    feedbackMessage: document.getElementById('feedbackMessage'),
-    countdownNumber: document.getElementById('countdownNumber'),
-    
-    timeDisplay: document.getElementById('timeDisplay'),
-    levelDisplay: document.getElementById('levelDisplay'),
-    correctDisplay: document.getElementById('correctDisplay'),
-    incorrectDisplay: document.getElementById('incorrectDisplay'),
-    
-    finalCorrect: document.getElementById('finalCorrect'),
-    finalIncorrect: document.getElementById('finalIncorrect'),
-    finalScore: document.getElementById('finalScore'),
-    finalLevel: document.getElementById('finalLevel'),
-    resultsFeedback: document.getElementById('resultsFeedback'),
-    
-    configText: document.getElementById('configText'),
-    
-    modalityRadios: document.querySelectorAll('input[name="modality"]'),
-    durationRadios: document.querySelectorAll('input[name="duration"]')
-};
+const juego = { nombre: '', modo: 'all', total: 60, activo: false };
+let tic = null, cuenta = null, espera = null;
 
-// Event listeners
-elements.startBtn.addEventListener('click', startCountdown);
-elements.restartBtn.addEventListener('click', resetGame);
+/* ---------- Ranking (en este dispositivo) ---------- */
+const CLAVE = 'rufinoRankingUnificado';
+function leer(clave) {
+  try { const v = JSON.parse(localStorage.getItem(clave)); return Array.isArray(v) ? v : null; } catch { return null; }
+}
+let ranking = leer(CLAVE);
+if (!ranking) { // primera vez: recupera los puntajes de las versiones anteriores
+  ranking = [
+    ...(leer('mathRanking') || []).map(r => ({ nombre: r.name, puntos: r.score })),
+    ...(leer('rufinoRanking') || []).map(r => ({ nombre: r.name, puntos: r.score * 10 })) // guardaba aciertos
+  ].filter(r => r.nombre && r.puntos > 0);
+  ordenar();
+}
+function ordenar() { ranking = ranking.sort((a, b) => b.puntos - a.puntos).slice(0, 10); }
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(ranking)); } catch { /* sin almacenamiento */ } }
+function pintarRanking(id, actual) {
+  $(id).replaceChildren(...(ranking.length ? ranking.map((r, i) => {
+    const li = document.createElement('li');
+    if (r === actual) li.className = 'actual';
+    const n = document.createElement('i'), s = document.createElement('span'), b = document.createElement('b');
+    n.textContent = i + 1; s.textContent = r.nombre; b.textContent = r.puntos;
+    li.append(n, s, b);
+    return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'vacio', textContent: 'Aún no hay puntajes. ¡Sé el primero!' })]));
+}
 
-// Solo Enter para enviar respuesta
-elements.answerInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        if (!gameState.isProcessing && gameState.gameRunning) {
-            submitAnswer();
-        }
-    }
+/* ---------- Pantallas ---------- */
+function mostrar(id) {
+  ['inicio', 'cuenta', 'juego', 'resultados'].forEach(p => { $(p).hidden = p !== id; });
+  document.body.classList.toggle('jugando', id === 'juego');
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Operaciones ---------- */
+function crearOperacion() {
+  const nivel = juego.nivel;
+  const max = MAXIMOS[Math.min(nivel, MAXIMOS.length) - 1];
+  const factor = Math.min(8 + nivel * 2, 15);
+  // En «Todas», desde el nivel 4 aparecen cuadrados y raíces exactas
+  if (juego.modo === 'all' && nivel >= 4 && Math.random() < 0.25) {
+    const n = azar(2, 12);
+    return Math.random() < 0.5 ? { texto: `${n}²`, valor: n * n } : { texto: `√${n * n}`, valor: n };
+  }
+  const tipo = juego.modo === 'all' ? ['add', 'sub', 'mul', 'div'][azar(0, 3)] : juego.modo;
+  if (tipo === 'add') { const a = azar(1, max), b = azar(1, max); return { texto: `${a} + ${b}`, valor: a + b }; }
+  if (tipo === 'sub') { const a = azar(3, max + 4), b = azar(1, a - 1); return { texto: `${a} − ${b}`, valor: a - b }; }
+  if (tipo === 'mul') { const a = azar(2, factor), b = azar(2, factor); return { texto: `${a} × ${b}`, valor: a * b }; }
+  const b = azar(2, Math.min(factor, 12)), c = azar(2, factor);
+  return { texto: `${b * c} ÷ ${b}`, valor: c };
+}
+function nuevaOperacion() {
+  let op;
+  do { op = crearOperacion(); } while (juego.op && op.texto === juego.op.texto);
+  juego.op = op; juego.bloqueado = false;
+  $('operacion').textContent = op.texto;
+  $('respuesta').value = ''; $('respuesta').className = '';
+  $('mensaje').textContent = ''; $('mensaje').className = 'mensaje';
+  $('respuesta').focus({ preventScroll: true });
+}
+
+/* ---------- Partida ---------- */
+function comenzar() {
+  mostrar('cuenta');
+  let n = 3;
+  const paso = () => {
+    if (n === 0) { clearInterval(cuenta); return jugar(); }
+    const e = $('numeroCuenta'); e.textContent = n--;
+    e.classList.remove('late'); void e.offsetWidth; e.classList.add('late');
+  };
+  clearInterval(cuenta); paso(); cuenta = setInterval(paso, 800);
+}
+function jugar() {
+  Object.assign(juego, { aciertos: 0, errores: 0, nivel: 1, racha: 0, mejorRacha: 0, op: null, activo: true, fin: Date.now() + juego.total * 1000 });
+  mostrar('juego'); marcador(); nuevaOperacion(); reloj();
+  clearInterval(tic); tic = setInterval(reloj, 200);
+}
+function reloj() {
+  const s = Math.max(0, (juego.fin - Date.now()) / 1000);
+  $('segundos').textContent = Math.ceil(s);
+  $('arco').style.strokeDashoffset = 100 - Math.min(100, s / juego.total * 100);
+  document.querySelector('.marco').classList.toggle('urgente', s <= 10);
+  if (s <= 0) terminar();
+}
+function marcador() {
+  $('aciertos').textContent = juego.aciertos; $('errores').textContent = juego.errores; $('nivel').textContent = juego.nivel;
+  $('barraNivel').style.width = (juego.aciertos % ACIERTOS_POR_NIVEL) / ACIERTOS_POR_NIVEL * 100 + '%';
+  $('racha').textContent = juego.racha >= 3 ? `Racha ${juego.racha}` : '';
+}
+function responder() {
+  if (!juego.activo || juego.bloqueado) return;
+  const t = $('respuesta').value.trim();
+  if (!/^\d+$/.test(t)) { $('mensaje').textContent = 'Escribe un número'; $('mensaje').className = 'mensaje mal'; return; }
+  juego.bloqueado = true;
+  const bien = Number(t) === juego.op.valor;
+  let msg;
+  if (bien) {
+    juego.aciertos++; juego.racha++; juego.mejorRacha = Math.max(juego.mejorRacha, juego.racha); juego.fin += BONO * 1000;
+    const nivel = Math.floor(juego.aciertos / ACIERTOS_POR_NIVEL) + 1;
+    msg = nivel > juego.nivel ? `¡Subiste al nivel ${nivel}!` : `¡Correcto! +${BONO} s`;
+    juego.nivel = nivel;
+  } else {
+    juego.errores++; juego.racha = 0; juego.fin -= CASTIGO * 1000;
+    msg = `${juego.op.texto} = ${juego.op.valor}`;
+  }
+  const c = bien ? 'bien' : 'mal';
+  $('respuesta').className = c; $('mensaje').className = 'mensaje ' + c; $('mensaje').textContent = msg;
+  marcador();
+  espera = setTimeout(() => { if (juego.activo) nuevaOperacion(); }, bien ? 500 : 1300);
+}
+function terminar() {
+  if (!juego.activo) return;
+  juego.activo = false; clearInterval(tic); clearTimeout(espera);
+  const puntos = Math.max(0, juego.aciertos * 10 - juego.errores * 5);
+  const registro = { nombre: juego.nombre, puntos };
+  if (puntos > 0) { ranking.push(registro); ordenar(); guardar(); }
+  const a = juego.aciertos;
+  const frase = a === 0 ? 'La próxima vez irá mejor' : a < 10 ? 'Buen intento' : a < 20 ? 'Muy bien' : a < 30 ? 'Excelente' : 'Increíble';
+  $('tituloFinal').textContent = `¡${frase}, ${juego.nombre}!`;
+  $('puntos').textContent = puntos; $('fAciertos').textContent = a; $('fErrores').textContent = juego.errores;
+  $('fNivel').textContent = juego.nivel; $('fRacha').textContent = juego.mejorRacha;
+  pintarRanking('rankingFinal', registro);
+  mostrar('resultados');
+}
+
+/* ---------- Eventos ---------- */
+$('formInicio').addEventListener('submit', e => {
+  e.preventDefault();
+  const nombre = $('nombre').value.trim();
+  if (!nombre) { $('avisoNombre').textContent = 'Escribe tu nombre para empezar.'; $('nombre').focus(); return; }
+  $('avisoNombre').textContent = '';
+  juego.nombre = nombre;
+  juego.modo = document.querySelector('input[name=modo]:checked').value;
+  juego.total = Number(document.querySelector('input[name=tiempo]:checked').value);
+  comenzar();
 });
-
-// Actualizar configuración dinámicamente
-elements.modalityRadios.forEach(radio => {
-    radio.addEventListener('change', updateConfigDisplay);
+$('formRespuesta').addEventListener('submit', e => { e.preventDefault(); responder(); });
+$('respuesta').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('teclado').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !juego.activo || juego.bloqueado) return;
+  const r = $('respuesta');
+  if (b.dataset.t === 'ok') responder();
+  else if (b.dataset.t === 'borrar') r.value = r.value.slice(0, -1);
+  else if (r.value.length < 6) r.value += b.textContent;
 });
+$('salir').addEventListener('click', terminar);
+$('otraVez').addEventListener('click', comenzar);
+$('volver').addEventListener('click', () => { $('nombre').value = ''; pintarRanking('rankingInicio'); mostrar('inicio'); });
 
-elements.durationRadios.forEach(radio => {
-    radio.addEventListener('change', updateConfigDisplay);
-});
+// En pantallas táctiles se usa el teclado propio en lugar del teclado del sistema
+if (matchMedia('(pointer: coarse)').matches) { document.body.classList.add('tactil'); $('respuesta').inputMode = 'none'; }
 
-// Actualizar texto de configuración
-function updateConfigDisplay() {
-    const selectedModality = document.querySelector('input[name="modality"]:checked').value;
-    const selectedDuration = document.querySelector('input[name="duration"]:checked').value;
-    
-    const modalityNames = {
-        'all': 'Todas las operaciones',
-        'suma': 'Sumas',
-        'resta': 'Restas',
-        'multiplicacion': 'Multiplicaciones',
-        'division': 'Divisiones'
-    };
-    
-    elements.configText.textContent = `Modalidad: ${modalityNames[selectedModality]} | Duración: ${selectedDuration} segundos`;
-}
-
-// Cambiar pantalla
-function showScreen(screenId) {
-    document.querySelectorAll('.screen').forEach(screen => {
-        screen.classList.remove('active');
-    });
-    screenId.classList.add('active');
-}
-
-// Obtener operaciones según modalidad
-function getOperations(modality) {
-    const operationsMap = {
-        'suma': ['+'],
-        'resta': ['-'],
-        'multiplicacion': ['×'],
-        'division': ['÷'],
-        'all': ['+', '-', '×', '÷']
-    };
-    
-    return operationsMap[modality] || ['+', '-', '×', '÷'];
-}
-
-// Generar operación
-function generateOperation() {
-    const config = difficultyConfig[gameState.level] || difficultyConfig[5];
-    const maxNumber = config.maxNumber;
-    const operations = gameState.operations;
-    
-    // Elegir operación aleatoria
-    const op = operations[Math.floor(Math.random() * operations.length)];
-    
-    let operand1, operand2, answer, display;
-    
-    if (op === '+') {
-        operand1 = Math.floor(Math.random() * maxNumber) + 1;
-        operand2 = Math.floor(Math.random() * maxNumber) + 1;
-        answer = operand1 + operand2;
-        display = `${operand1} + ${operand2}`;
-    } 
-    else if (op === '-') {
-        // Asegurar que el minuendo sea mayor al sustraendo
-        operand1 = Math.floor(Math.random() * maxNumber) + 5;
-        operand2 = Math.floor(Math.random() * (operand1 - 1)) + 1;
-        answer = operand1 - operand2;
-        display = `${operand1} − ${operand2}`;
-    } 
-    else if (op === '×') {
-        operand1 = Math.floor(Math.random() * Math.min(maxNumber, 15)) + 1;
-        operand2 = Math.floor(Math.random() * Math.min(maxNumber, 15)) + 1;
-        answer = operand1 * operand2;
-        display = `${operand1} × ${operand2}`;
-    } 
-    else if (op === '÷') {
-        // Asegurar división exacta
-        operand2 = Math.floor(Math.random() * Math.min(maxNumber, 12)) + 1;
-        answer = Math.floor(Math.random() * 20) + 1;
-        operand1 = answer * operand2;
-        display = `${operand1} ÷ ${operand2}`;
-    }
-    
-    // Agregar potencias y raíces después de 30 operaciones
-    if (gameState.totalOperations >= 30 && Math.random() > 0.7) {
-        if (Math.random() > 0.5) {
-            // Potencia cuadrada
-            const base = Math.floor(Math.random() * 10) + 1;
-            return {
-                display: `${base}² = ?`,
-                answer: base * base
-            };
-        } else {
-            // Raíz cuadrada (de cuadrados perfectos)
-            const base = Math.floor(Math.random() * 10) + 1;
-            const radicand = base * base;
-            return {
-                display: `√${radicand} = ?`,
-                answer: base
-            };
-        }
-    }
-    
-    return {
-        display: `${display} = ?`,
-        answer: answer
-    };
-}
-
-// Iniciar cuenta regresiva
-function startCountdown() {
-    // Obtener configuración seleccionada
-    gameState.modality = document.querySelector('input[name="modality"]:checked').value;
-    gameState.operations = getOperations(gameState.modality);
-    gameState.totalTime = parseInt(document.querySelector('input[name="duration"]:checked').value);
-    
-    showScreen(elements.countdownScreen);
-    let countdown = 3;
-    
-    const countdownInterval = setInterval(() => {
-        elements.countdownNumber.textContent = countdown;
-        countdown--;
-        
-        if (countdown < 0) {
-            clearInterval(countdownInterval);
-            startGame();
-        }
-    }, 1000);
-}
-
-// Iniciar juego
-function startGame() {
-    gameState.gameRunning = true;
-    gameState.timeLeft = gameState.totalTime;
-    gameState.correct = 0;
-    gameState.incorrect = 0;
-    gameState.level = 1;
-    gameState.totalOperations = 0;
-    gameState.isProcessing = false;
-    
-    showScreen(elements.gameScreen);
-    generateNewOperation();
-    updateDisplay();
-    
-    // Detener temporizador anterior si existe
-    if (gameState.timeInterval) {
-        clearInterval(gameState.timeInterval);
-    }
-    
-    // Temporizador principal - se ejecuta cada 1 segundo
-    gameState.timeInterval = setInterval(() => {
-        if (gameState.gameRunning) {
-            gameState.timeLeft--;
-            updateDisplay();
-            
-            // Advertencia de poco tiempo
-            if (gameState.timeLeft <= 10 && gameState.timeLeft > 0) {
-                elements.timeDisplay.parentElement.classList.add('low-time');
-            }
-            
-            // Verificar si se acabó el tiempo
-            if (gameState.timeLeft <= 0) {
-                gameState.gameRunning = false;
-                clearInterval(gameState.timeInterval);
-                endGame();
-            }
-        }
-    }, 1000);
-    
-    elements.answerInput.focus();
-}
-
-// Generar nueva operación
-function generateNewOperation() {
-    gameState.currentOperation = generateOperation();
-    elements.operationDisplay.textContent = gameState.currentOperation.display;
-    elements.answerInput.value = '';
-    elements.answerInput.focus();
-    elements.feedbackMessage.textContent = '';
-    elements.feedbackMessage.className = 'feedback-message';
-}
-
-// Mostrar checkmark fugaz (instantáneamente)
-function showCheckmark() {
-    const checkmark = document.createElement('div');
-    checkmark.className = 'checkmark';
-    checkmark.textContent = '✓';
-    elements.operationCard.appendChild(checkmark);
-    
-    setTimeout(() => {
-        if (checkmark.parentNode) {
-            checkmark.remove();
-        }
-    }, 600);
-}
-
-// Mostrar respuesta correcta de forma fugaz (instantáneamente)
-function showCorrectAnswer() {
-    const correctDisplay = document.createElement('div');
-    correctDisplay.className = 'correct-answer-display';
-    correctDisplay.textContent = gameState.currentOperation.answer;
-    elements.operationCard.appendChild(correctDisplay);
-    
-    setTimeout(() => {
-        if (correctDisplay.parentNode) {
-            correctDisplay.remove();
-        }
-    }, 800);
-}
-
-// Enviar respuesta
-function submitAnswer() {
-    if (!gameState.gameRunning || gameState.isProcessing) {
-        return;
-    }
-    
-    gameState.isProcessing = true;
-    const userAnswer = parseInt(elements.answerInput.value);
-    
-    if (isNaN(userAnswer) || elements.answerInput.value.trim() === '') {
-        elements.feedbackMessage.textContent = 'Por favor, ingresa un número';
-        elements.feedbackMessage.className = 'feedback-message incorrect';
-        gameState.isProcessing = false;
-        return;
-    }
-    
-    // Verificar respuesta INMEDIATAMENTE
-    const isCorrect = userAnswer === gameState.currentOperation.answer;
-    
-    if (isCorrect) {
-        gameState.correct++;
-        gameState.timeLeft += 3;
-        showCheckmark();
-        elements.feedbackMessage.textContent = '✓';
-        elements.feedbackMessage.className = 'feedback-message correct';
-    } else {
-        gameState.incorrect++;
-        gameState.timeLeft = Math.max(0, gameState.timeLeft - 1);
-        showCorrectAnswer();
-        elements.feedbackMessage.textContent = 'La respuesta era: ' + gameState.currentOperation.answer;
-        elements.feedbackMessage.className = 'feedback-message incorrect';
-    }
-    
-    gameState.totalOperations++;
-    updateLevel();
-    updateDisplay();
-    
-    // Esperar SOLO 1 segundo antes de nueva operación (reducido de 2)
-    setTimeout(() => {
-        if (gameState.gameRunning) {
-            generateNewOperation();
-            gameState.isProcessing = false;
-        }
-    }, 1000);
-}
-
-// Actualizar nivel
-function updateLevel() {
-    const newLevel = Math.floor(gameState.totalOperations / 10) + 1;
-    gameState.level = Math.min(newLevel, 5);
-}
-
-// Actualizar pantalla
-function updateDisplay() {
-    elements.timeDisplay.textContent = Math.max(0, gameState.timeLeft);
-    elements.levelDisplay.textContent = gameState.level;
-    elements.correctDisplay.textContent = gameState.correct;
-    elements.incorrectDisplay.textContent = gameState.incorrect;
-}
-
-// Finalizar juego
-function endGame() {
-    gameState.gameRunning = false;
-    
-    if (gameState.timeInterval) {
-        clearInterval(gameState.timeInterval);
-    }
-    
-    showResults();
-}
-
-// Mostrar resultados
-function showResults() {
-    const score = gameState.correct * 10 - gameState.incorrect * 5;
-    
-    elements.finalCorrect.textContent = gameState.correct;
-    elements.finalIncorrect.textContent = gameState.incorrect;
-    elements.finalScore.textContent = Math.max(0, score);
-    elements.finalLevel.textContent = gameState.level;
-    
-    // Mensaje personalizado
-    let feedback = '';
-    if (gameState.correct === 0) {
-        feedback = '¡Próxima vez lo harás mejor! 💪';
-    } else if (gameState.correct < 10) {
-        feedback = '¡Buen intento! Sigue practicando. 📚';
-    } else if (gameState.correct < 20) {
-        feedback = '¡Muy bien! Estás mejorando. 🌟';
-    } else if (gameState.correct < 30) {
-        feedback = '¡Excelente! Eres muy rápido. 🚀';
-    } else {
-        feedback = '¡INCREÍBLE! ¡Eres un maestro matemático! 🏆';
-    }
-    
-    elements.resultsFeedback.textContent = feedback;
-    
-    showScreen(elements.resultsScreen);
-}
-
-// Reiniciar juego
-function resetGame() {
-    if (gameState.timeInterval) {
-        clearInterval(gameState.timeInterval);
-    }
-    
-    gameState.timeLeft = 60;
-    gameState.correct = 0;
-    gameState.incorrect = 0;
-    gameState.level = 1;
-    gameState.totalOperations = 0;
-    gameState.gameRunning = false;
-    gameState.isProcessing = false;
-    
-    elements.timeDisplay.parentElement.classList.remove('low-time');
-    
-    showScreen(elements.startScreen);
-}
-
-// Inicializar
-updateConfigDisplay();
-showScreen(elements.startScreen);
+pintarRanking('rankingInicio');
+mostrar('inicio');
